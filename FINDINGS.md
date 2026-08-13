@@ -37,6 +37,25 @@ is no `.gitignore` to keep it out of a commit — easy to commit by accident bef
 it with the full Mendix ignore file, which already covers `mxcli`, `mxcli.exe` and
 `.mxcli/`. No lasting problem, just a gap between the two steps.
 
+### `mxcli check` caught an AutoCreatedDate rename before it could bite (MDL022)
+
+Drafted `NoteDate: AutoCreatedDate` on the Note entity. `check` warned that an
+`AutoCreatedDate` attribute is renamed to the fixed system member `CreatedDate` on
+write — the declared name is silently discarded, and a system member cannot be bound in
+a widget, so the note date would have been invisible on the page. Split it into
+`NoteDate: DateTime` (a plain attribute the user can see and edit) plus
+`CreatedDate: AutoCreatedDate`. Worth running `check` on every script before `exec`.
+
+### `--hub` needs port 8080 free — it starts its own runtime
+
+`mxcli run --hub` is not an add-on to a running `run --local`; it boots its own runtime
+and fails fast with "port 8080 (app) is already in use" if a local run holds it. Stop
+the local run first. The preview URL is derived from app + git branch:
+`https://contactmanagementapp-claude-mendix-app-provision-l28wnf.mxcli.org`, and it is
+gated behind GitHub OAuth — `curl` gets a 302 to github.com/login/oauth and then 403;
+a real browser signs in and reaches the app. A non-200 from curl here is not a broken
+app.
+
 ### Everything else went clean
 
 - `mxcli new ContactManagementApp --version 11.13.0 --theme signal` — OK, including its
