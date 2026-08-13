@@ -1,0 +1,66 @@
+-- ContactManagement domain model
+
+create module ContactManagement;
+/
+
+create enumeration ContactManagement.AddressType (
+  Home 'Home',
+  Work 'Work',
+  Other 'Other'
+);
+/
+
+/**
+ * A person in my contact list.
+ */
+create persistent entity ContactManagement.Contact (
+  FirstName: string(100),
+  LastName: string(100) not null,
+  Email: string(200),
+  Phone: string(30),
+  Mobile: string(30),
+  Company: string(100),
+  JobTitle: string(100),
+  Birthday: date,
+  IsFavorite: boolean default false,
+  CreatedDate: autocreateddate,
+  ChangedDate: autochangeddate
+)
+index idx_contact_lastname (LastName);
+/
+
+/**
+ * An address belonging to a contact. A contact may have several.
+ */
+create persistent entity ContactManagement.Address (
+  addresstype: ContactManagement.AddressType default Home,
+  Street: string(200),
+  HouseNumber: string(20),
+  PostalCode: string(20),
+  City: string(100),
+  Country: string(100)
+);
+/
+
+/**
+ * A dated note about a contact. A contact may have many.
+ */
+create persistent entity ContactManagement.Note (
+  Title: string(200),
+  Body: string(4000),
+  NoteDate: datetime,
+  CreatedDate: autocreateddate
+);
+/
+
+create association ContactManagement.Address_Contact
+from ContactManagement.Address to ContactManagement.Contact
+type reference
+delete_behavior DELETE_AND_REFERENCES;
+/
+
+create association ContactManagement.Note_Contact
+from ContactManagement.Note to ContactManagement.Contact
+type reference
+delete_behavior DELETE_AND_REFERENCES;
+/

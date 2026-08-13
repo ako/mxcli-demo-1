@@ -1,0 +1,335 @@
+-- ContactManagement pages, CRUD logic and navigation.
+--
+-- Declaration order matters: the detail popups exist before the microflows that
+-- open them, and those microflows exist before the page whose buttons call them.
+-- That keeps every reference backward-looking, so no placeholder pattern is needed.
+
+-- ---------------------------------------------------------------- detail popups
+
+/**
+ * Add or edit one address of a contact.
+ */
+create page ContactManagement.Address_NewEdit
+(
+  params: { $Address: ContactManagement.Address },
+  title: 'Address',
+  layout: Atlas_Core.PopupLayout,
+  folder: 'Pages'
+)
+{
+  layoutgrid gridAddress {
+    row rowAddress {
+      column colAddress (desktopwidth: autofill) {
+        dataview dvAddress (datasource: $Address) {
+          combobox cbAddressType (label: 'Type', attribute: addresstype)
+          textbox txtStreet (label: 'Street', attribute: Street)
+          textbox txtHouseNumber (label: 'House number', attribute: HouseNumber)
+          textbox txtPostalCode (label: 'Postal code', attribute: PostalCode)
+          textbox txtCity (label: 'City', attribute: City)
+          textbox txtCountry (label: 'Country', attribute: Country)
+
+          footer footerAddress {
+            actionbutton btnSaveAddress (caption: 'Save', action: save_changes close_page, buttonstyle: success)
+            actionbutton btnCancelAddress (caption: 'Cancel', action: cancel_changes close_page)
+          }
+        }
+      }
+    }
+  }
+}
+/
+
+/**
+ * Add or edit one note about a contact.
+ */
+create page ContactManagement.Note_NewEdit
+(
+  params: { $Note: ContactManagement.Note },
+  title: 'Note',
+  layout: Atlas_Core.PopupLayout,
+  folder: 'Pages'
+)
+{
+  layoutgrid gridNote {
+    row rowNote {
+      column colNote (desktopwidth: autofill) {
+        dataview dvNote (datasource: $Note) {
+          textbox txtNoteTitle (label: 'Title', attribute: Title)
+          datepicker dpNoteDate (label: 'Date', attribute: NoteDate)
+          textarea txtNoteBody (label: 'Note', attribute: Body)
+
+          footer footerNote {
+            actionbutton btnSaveNote (caption: 'Save', action: save_changes close_page, buttonstyle: success)
+            actionbutton btnCancelNote (caption: 'Cancel', action: cancel_changes close_page)
+          }
+        }
+      }
+    }
+  }
+}
+/
+
+-- ------------------------------------------------------------------- microflows
+
+/**
+ * Validate a contact before saving.
+ *
+ * @param $Contact The contact to validate
+ * @returns true if valid
+ */
+create microflow ContactManagement.VAL_Contact_Save (
+  $Contact: ContactManagement.Contact
+)
+returns boolean
+begin
+  declare $IsValid boolean = true;
+
+  if $Contact/LastName = empty then
+    validation feedback $Contact/LastName message 'Last name is required';
+    set $IsValid = false;
+  end if;
+
+  return $IsValid;
+end;
+/
+
+/**
+ * Save a contact: validate, commit, close the page.
+ *
+ * @param $Contact The contact to save
+ * @returns true if saved
+ */
+create microflow ContactManagement.ACT_Contact_Save (
+  $Contact: ContactManagement.Contact
+)
+returns boolean
+begin
+  -- No 'declare $IsValid' here: the call activity introduces $IsValid itself, and
+  -- declaring it first is CE0111 "Duplicate variable name" at build time.
+  $IsValid = call microflow ContactManagement.VAL_Contact_Save($Contact = $Contact);
+
+  if $IsValid then
+    commit $Contact with events;
+    close page;
+  end if;
+
+  return $IsValid;
+end;
+/
+
+/**
+ * Add an address to a contact.
+ *
+ * The contact is committed first: an address can only be associated with a
+ * contact that exists, and a brand-new contact reaching this button is still
+ * uncommitted.
+ *
+ * @param $Contact The contact to add an address to
+ * @returns true
+ */
+create microflow ContactManagement.ACT_Address_New (
+  $Contact: ContactManagement.Contact
+)
+returns boolean
+begin
+  commit $Contact with events;
+
+  $NewAddress = create ContactManagement.Address (
+    ContactManagement.Address_Contact = $Contact
+  );
+
+  show page ContactManagement.Address_NewEdit ($Address = $NewAddress);
+  return true;
+end;
+/
+
+/**
+ * Add a note to a contact, dated now.
+ *
+ * @param $Contact The contact to add a note to
+ * @returns true
+ */
+create microflow ContactManagement.ACT_Note_New (
+  $Contact: ContactManagement.Contact
+)
+returns boolean
+begin
+  commit $Contact with events;
+
+  $NewNote = create ContactManagement.Note (
+    NoteDate = [%CurrentDateTime%],
+    ContactManagement.Note_Contact = $Contact
+  );
+
+  show page ContactManagement.Note_NewEdit ($Note = $NewNote);
+  return true;
+end;
+/
+
+-- ------------------------------------------------------------------ detail page
+
+/**
+ * The contact form: details on the left, its addresses and notes on the right.
+ */
+create page ContactManagement.Contact_NewEdit
+(
+  params: { $Contact: ContactManagement.Contact },
+  title: 'Contact',
+  layout: Atlas_Core.Atlas_Default,
+  folder: 'Pages'
+)
+{
+  layoutgrid gridPage {
+    row rowPage {
+      column colPage (desktopwidth: autofill) {
+        dataview dvContact (datasource: $Contact) {
+          layoutgrid gridContact {
+            row rowContact {
+              column colDetails (desktopwidth: 6) {
+                dynamictext headingDetails (content: 'Details', rendermode: H3)
+                textbox txtFirstName (label: 'First name', attribute: FirstName)
+                textbox txtLastName (label: 'Last name', attribute: LastName)
+                textbox txtCompany (label: 'Company', attribute: Company)
+                textbox txtJobTitle (label: 'Job title', attribute: JobTitle)
+                textbox txtEmail (label: 'Email', attribute: Email)
+                textbox txtPhone (label: 'Phone', attribute: Phone)
+                textbox txtMobile (label: 'Mobile', attribute: Mobile)
+                datepicker dpBirthday (label: 'Birthday', attribute: Birthday)
+                checkbox chkFavorite (label: 'Favorite', attribute: IsFavorite)
+              }
+
+              column colRelated (desktopwidth: 6) {
+                dynamictext headingAddresses (content: 'Addresses', rendermode: H3)
+                actionbutton btnAddAddress (
+                  caption: 'Add address',
+                  action: microflow ContactManagement.ACT_Address_New(Contact: $Contact)
+                )
+                listview lvAddresses (datasource: $currentObject/ContactManagement.Address_Contact) {
+                  container cntAddress {
+                    dynamictext dtAddressLine (
+                      content: '{1} — {2} {3}, {4} {5} {6}',
+                      contentparams: [
+                        {1} = addresstype,
+                        {2} = Street,
+                        {3} = HouseNumber,
+                        {4} = PostalCode,
+                        {5} = City,
+                        {6} = Country
+                      ]
+                    )
+                    actionbutton btnEditAddress (
+                      caption: 'Edit',
+                      action: show_page ContactManagement.Address_NewEdit(Address: $currentObject)
+                    )
+                    actionbutton btnDeleteAddress (caption: 'Delete', action: delete, buttonstyle: danger)
+                  }
+                }
+
+                dynamictext headingNotes (content: 'Notes', rendermode: H3)
+                actionbutton btnAddNote (
+                  caption: 'Add note',
+                  action: microflow ContactManagement.ACT_Note_New(Contact: $Contact)
+                )
+                listview lvNotes (datasource: $currentObject/ContactManagement.Note_Contact) {
+                  container cntNote {
+                    -- H4 is block-level: it keeps the title off the body's line.
+                    -- Two adjacent Text/Paragraph dynamictexts would concatenate.
+                    dynamictext dtNoteTitle (
+                      content: '{1} ({2})',
+                      contentparams: [{1} = Title, {2} = NoteDate],
+                      rendermode: H4
+                    )
+                    dynamictext dtNoteBody (content: '{1}', contentparams: [{1} = Body])
+                    actionbutton btnEditNote (
+                      caption: 'Edit',
+                      action: show_page ContactManagement.Note_NewEdit(Note: $currentObject)
+                    )
+                    actionbutton btnDeleteNote (caption: 'Delete', action: delete, buttonstyle: danger)
+                  }
+                }
+              }
+            }
+          }
+
+          footer footerContact {
+            actionbutton btnSaveContact (
+              caption: 'Save',
+              action: microflow ContactManagement.ACT_Contact_Save(Contact: $Contact),
+              buttonstyle: success
+            )
+            actionbutton btnCancelContact (caption: 'Cancel', action: cancel_changes close_page)
+          }
+        }
+      }
+    }
+  }
+}
+/
+
+-- ---------------------------------------------------------------- overview page
+
+/**
+ * The contact list — the home page.
+ */
+create page ContactManagement.Contact_Overview
+(
+  title: 'Contacts',
+  layout: Atlas_Core.Atlas_Default,
+  folder: 'Pages'
+)
+{
+  layoutgrid gridOverview {
+    row rowHeading {
+      column colHeading (desktopwidth: 12) {
+        dynamictext headingContacts (content: 'Contacts', rendermode: H2)
+        actionbutton btnNewContact (
+          caption: 'New contact',
+          action: create_object ContactManagement.Contact then show_page ContactManagement.Contact_NewEdit,
+          buttonstyle: primary
+        )
+      }
+    }
+    row rowGrid {
+      column colGrid (desktopwidth: 12) {
+        datagrid dgContacts (
+          datasource: database from ContactManagement.Contact sort by LastName asc,
+          PagingPosition: both
+        ) {
+          column colLastName (attribute: LastName, caption: 'Last name') {
+            textfilter filterLastName
+          }
+          column colFirstName (attribute: FirstName, caption: 'First name') {
+            textfilter filterFirstName
+          }
+          column colCompany (attribute: Company, caption: 'Company') {
+            textfilter filterCompany
+          }
+          column colPhone (attribute: Phone, caption: 'Phone') {
+            textfilter filterPhone
+          }
+          column colEmail (attribute: Email, caption: 'Email') {
+            textfilter filterEmail
+          }
+          column colFavorite (attribute: IsFavorite, caption: 'Favorite')
+          column colActions (caption: 'Actions') {
+            actionbutton btnOpenContact (
+              caption: 'Open',
+              action: show_page ContactManagement.Contact_NewEdit(Contact: $currentObject)
+            )
+            actionbutton btnDeleteContact (caption: 'Delete', action: delete, buttonstyle: danger)
+          }
+        }
+      }
+    }
+  }
+}
+/
+
+-- ------------------------------------------------------------------ navigation
+
+create or replace navigation Responsive
+  home page ContactManagement.Contact_Overview
+  menu (
+    menu item 'Contacts' page ContactManagement.Contact_Overview;
+  );
+/

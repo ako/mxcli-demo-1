@@ -1,0 +1,61 @@
+-- Layout fix for the address and note rows on Contact_NewEdit.
+--
+-- As first built, each row was `dynamictext, actionbutton, actionbutton` as direct
+-- siblings. The dynamictext renders as an inline <span>, so a long address ran
+-- underneath the Edit/Delete buttons instead of wrapping above them. Putting the
+-- buttons in their own container makes them a block-level row of their own.
+--
+-- ALTER (not CREATE OR REPLACE PAGE): the page keeps its UUID, so the Open button
+-- on Contact_Overview still points at it.
+--
+-- DROP then INSERT INTO, rather than REPLACE: REPLACE builds the replacement
+-- widgets while the originals are still in the page, so reusing a widget name
+-- fails with "duplicate widget name". Dropping first frees the names.
+
+alter page ContactManagement.Contact_NewEdit {
+  drop widget cntAddress;
+
+  insert into lvAddresses {
+    container cntAddress {
+      dynamictext dtAddressLine (
+        content: '{1} — {2} {3}, {4} {5} {6}',
+        contentparams: [
+          {1} = addresstype,
+          {2} = Street,
+          {3} = HouseNumber,
+          {4} = PostalCode,
+          {5} = City,
+          {6} = Country
+        ]
+      )
+      container cntAddressActions {
+        actionbutton btnEditAddress (
+          caption: 'Edit',
+          action: show_page ContactManagement.Address_NewEdit(Address: $currentObject)
+        )
+        actionbutton btnDeleteAddress (caption: 'Delete', action: delete, buttonstyle: danger)
+      }
+    }
+  };
+
+  drop widget cntNote;
+
+  insert into lvNotes {
+    container cntNote {
+      dynamictext dtNoteTitle (
+        content: '{1} ({2})',
+        contentparams: [{1} = Title, {2} = NoteDate],
+        rendermode: H4
+      )
+      dynamictext dtNoteBody (content: '{1}', contentparams: [{1} = Body])
+      container cntNoteActions {
+        actionbutton btnEditNote (
+          caption: 'Edit',
+          action: show_page ContactManagement.Note_NewEdit(Note: $currentObject)
+        )
+        actionbutton btnDeleteNote (caption: 'Delete', action: delete, buttonstyle: danger)
+      }
+    }
+  };
+};
+/
